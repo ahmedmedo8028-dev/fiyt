@@ -15,3 +15,11 @@ New users see onboarding first, then Home.
     flutter pub get
     dart run build_runner build
     flutter test
+
+
+## Starter catalog
+
+`tool/gen_seed.py` holds the natural foods, muscles, splits and exercises. It writes
+`lib/core/seed/seed_data.dart` (loaded into the local database on first start) and
+`../fitness_seed.sql` (same ids, for Supabase). Edit the lists and run
+`python3 tool/gen_seed.py`; bump `CatalogSeeder.marker` so existing installs load the new rows.

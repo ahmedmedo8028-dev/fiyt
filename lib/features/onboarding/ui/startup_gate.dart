@@ -11,6 +11,11 @@ class StartupGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const loading = Scaffold(body: Center(child: CircularProgressIndicator()));
+    final seeded = ref.watch(catalogSeedProvider);
+    if (seeded.hasError) {
+      return Scaffold(body: Center(child: Text('Startup failed: ${seeded.error}')));
+    }
+    if (!seeded.hasValue) return loading;
     return ref.watch(profileExistsProvider).when(
           data: (exists) {
             WidgetsBinding.instance.addPostFrameCallback((_) {

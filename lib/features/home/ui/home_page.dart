@@ -68,9 +68,20 @@ class HomePage extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text('${_weekdays[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}',
-                style: muted),
-            Text('Today', style: text.headlineSmall),
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${_weekdays[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}',
+                      style: muted),
+                  Text('Today', style: text.headlineSmall),
+                ]),
+              ),
+              IconButton(
+                tooltip: 'Settings',
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ]),
             const SizedBox(height: 16),
             linkCard(
               '/workout',

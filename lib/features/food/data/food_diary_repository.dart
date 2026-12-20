@@ -155,6 +155,50 @@ class FoodDiaryRepository {
           ? MealSlotInfo.defaults
           : [for (final r in rows) MealSlotInfo(r.slotNo, r.name)]);
 
+  /// Saves the meal list: [names] are meals 1..n (1 to 8). Meals above n are hidden
+  /// and their logged food moves into meal n, so no calories disappear from totals.
+  Future<void> saveMealSlots(List<String> names) async {
+    if (names.isEmpty || names.length > 8) {
+      throw ArgumentError('You can have between 1 and 8 meals.');
+    }
+    final n = names.length;
+    final now = nowUtc();
+    await _db.transaction(() async {
+      for (var i = 0; i < n; i++) {
+        final clean = names[i].trim();
+        await _db.into(_db.mealSlots).insertOnConflictUpdate(MealSlotsCompanion.insert(
+              userId: _userId,
+              slotNo: i + 1,
+              name: clean.isEmpty ? 'Meal ${i + 1}' : clean,
+              updatedAt: Value(now),
+              deletedAt: const Value(null),
+              dirty: const Value(true),
+            ));
+      }
+      await (_db.update(_db.mealSlots)
+            ..where((s) =>
+                s.userId.equals(_userId) &
+                s.slotNo.isBiggerThanValue(n) &
+                s.deletedAt.isNull()))
+          .write(MealSlotsCompanion(
+        deletedAt: Value(now),
+        updatedAt: Value(now),
+        dirty: const Value(true),
+      ));
+      await (_db.update(_db.foodEntries)
+            ..where((e) =>
+                e.userId.equals(_userId) &
+                e.slotNo.isBiggerThanValue(n) &
+                e.deletedAt.isNull()))
+          .write(FoodEntriesCompanion(
+        slotNo: Value(n),
+        updatedAt: Value(now),
+        dirty: const Value(true),
+      ));
+    });
+    onChanged?.call();
+  }
+
   Future<List<FoodEntry>> _entries(String day, int? slot) {
     final query = _db.select(_db.foodEntries)
       ..where((e) {

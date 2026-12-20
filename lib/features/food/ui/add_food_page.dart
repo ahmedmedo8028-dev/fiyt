@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/db/database.dart';
 import '../../../core/providers.dart';
+import '../../../core/seed/seed_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/food_providers.dart';
 import '../domain/meal_slot.dart';
@@ -118,7 +119,7 @@ class _AddFoodPageState extends ConsumerState<AddFoodPage> {
                             contentPadding: EdgeInsets.zero,
                             title: Text(f.name),
                             subtitle: Text(
-                                '${f.brand ?? 'Generic'} · ${f.servingG.round()} g · '
+                                '${_arabicName(f.id)}${f.brand ?? 'Generic'} · ${f.servingG.round()} g · '
                                 '${f.calories.round()} kcal',
                                 style: muted),
                             trailing: const Icon(Icons.add_circle_outline),
@@ -176,6 +177,12 @@ class _AddFoodPageState extends ConsumerState<AddFoodPage> {
   }
 }
 
+/// "بيضة · " for seeded foods, empty for custom foods.
+String _arabicName(String id) {
+  final a = seedFoodArabic[id];
+  return a == null ? '' : '${a.split('|').first} · ';
+}
+
 class _QuantitySheet extends StatefulWidget {
   const _QuantitySheet({required this.food});
 
@@ -185,8 +192,11 @@ class _QuantitySheet extends StatefulWidget {
   State<_QuantitySheet> createState() => _QuantitySheetState();
 }
 
+/// Amount in grams or in servings. Returns the amount as a number of servings.
 class _QuantitySheetState extends State<_QuantitySheet> {
-  final _qty = TextEditingController(text: '1');
+  late bool _grams = widget.food.servingG == 100; // 100 g foods read best in grams
+  late final _qty =
+      TextEditingController(text: widget.food.servingG == 100 ? '100' : '1');
 
   @override
   void dispose() {
@@ -194,32 +204,61 @@ class _QuantitySheetState extends State<_QuantitySheet> {
     super.dispose();
   }
 
-  double get _value => double.tryParse(_qty.text.trim()) ?? 0;
+  double get _amount => double.tryParse(_qty.text.trim()) ?? 0;
+
+  /// Number of servings the amount stands for.
+  double get _servings => _grams ? _amount / widget.food.servingG : _amount;
+
+  void _setUnit(bool grams) {
+    if (grams == _grams) return;
+    final servings = _servings;
+    setState(() {
+      _grams = grams;
+      final value = grams ? servings * widget.food.servingG : servings;
+      _qty.text = value == value.roundToDouble()
+          ? value.round().toString()
+          : value.toStringAsFixed(1);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final f = widget.food;
     final text = Theme.of(context).textTheme;
+    final muted = text.bodySmall?.copyWith(color: AppColors.muted);
+    final s = _servings;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(f.name, style: text.titleMedium),
-        Text('${f.brand ?? 'Generic'} · 1 serving = ${f.servingG.round()} g',
-            style: text.bodySmall?.copyWith(color: AppColors.muted)),
+        Text('${f.brand ?? 'Generic'} · 1 serving = ${f.servingG.round()} g', style: muted),
         const SizedBox(height: 16),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('Grams')),
+            ButtonSegment(value: false, label: Text('Servings')),
+          ],
+          selected: {_grams},
+          onSelectionChanged: (v) => _setUnit(v.first),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: _qty,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Servings'),
+          decoration: InputDecoration(labelText: _grams ? 'Amount (g)' : 'Servings'),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
-        Text('${(f.calories * _value).round()} kcal', style: text.headlineSmall),
+        Text('${(f.calories * s).round()} kcal', style: text.headlineSmall),
+        Text(
+            'Protein ${(f.proteinG * s).round()} g · Carbs ${(f.carbsG * s).round()} g · '
+            'Fat ${(f.fatG * s).round()} g',
+            style: muted),
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: FilledButton(
-            onPressed: _value > 0 ? () => Navigator.pop(context, _value) : null,
+            onPressed: s > 0 ? () => Navigator.pop(context, s) : null,
             child: const Text('Add'),
           ),
         ),

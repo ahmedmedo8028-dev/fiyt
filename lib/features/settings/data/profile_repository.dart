@@ -30,6 +30,30 @@ class ProfileRepository {
       .watch()
       .map((rows) => rows.isEmpty ? null : (rows.first.data['calories'] as num).round());
 
+  Future<Profile?> getProfile() => (_db.select(_db.profiles)
+        ..where((p) => p.userId.equals(_userId) & p.deletedAt.isNull()))
+      .getSingleOrNull();
+
+  /// Newest value of each goal effective on [day]; null where never set.
+  Future<({int? calories, int? waterMl, int? steps})> currentTargets(DateTime day) async {
+    Future<int?> latest(String column) async {
+      final rows = await _db.customSelect(
+        'SELECT $column AS v FROM targets WHERE user_id = ?1 AND deleted_at IS NULL '
+        'AND $column IS NOT NULL AND effective_from <= ?2 '
+        'ORDER BY effective_from DESC, updated_at DESC LIMIT 1',
+        variables: [Variable.withString(_userId), Variable.withString(isoDay(day))],
+        readsFrom: {_db.targets},
+      ).get();
+      return rows.isEmpty ? null : (rows.first.data['v'] as num).round();
+    }
+
+    return (
+      calories: await latest('calories'),
+      waterMl: await latest('water_ml'),
+      steps: await latest('steps'),
+    );
+  }
+
   /// Creates or replaces the profile. bmi/bmr/tdee come from computeEnergyProfile.
   Future<void> saveProfile({
     required double heightCm,

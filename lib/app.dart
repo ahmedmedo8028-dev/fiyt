@@ -9,6 +9,12 @@ import 'features/food/ui/quick_add_page.dart';
 import 'features/home/ui/home_page.dart';
 import 'features/onboarding/ui/onboarding_route.dart';
 import 'features/onboarding/ui/startup_gate.dart';
+import 'features/settings/ui/settings_page.dart';
+import 'features/workout/ui/active_workout_page.dart';
+import 'features/workout/ui/exercise_picker_page.dart';
+import 'features/workout/ui/plan_day_page.dart';
+import 'features/workout/ui/split_picker_page.dart';
+import 'features/workout/ui/workout_page.dart';
 import 'shared/widgets/placeholder_page.dart';
 
 GoRoute _route(String path, Widget page) =>
@@ -22,11 +28,39 @@ final _router = GoRouter(
   routes: [
     _route('/', const StartupGate()),
     _route('/onboarding', const OnboardingRoute()),
+    _route('/settings', const SettingsPage()),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => AppShell(shell: shell),
       branches: [
         StatefulShellBranch(routes: [_route('/home', const HomePage())]),
-        StatefulShellBranch(routes: [_route('/workout', const PlaceholderPage('Workout'))]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/workout',
+            builder: (_, __) => const WorkoutPage(),
+            routes: [
+              _route('splits', const SplitPickerPage()),
+              GoRoute(
+                path: 'day/:id',
+                builder: (_, s) => PlanDayPage(dayId: s.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: 'pick',
+                builder: (_, s) => ExercisePickerPage(
+                  dayId: s.uri.queryParameters['day'],
+                  sessionId: s.uri.queryParameters['session'],
+                  groupIds: (s.uri.queryParameters['groups'] ?? '')
+                      .split(',')
+                      .where((g) => g.isNotEmpty)
+                      .toList(),
+                ),
+              ),
+              GoRoute(
+                path: 'session/:id',
+                builder: (_, s) => ActiveWorkoutPage(sessionId: s.pathParameters['id']!),
+              ),
+            ],
+          ),
+        ]),
         StatefulShellBranch(routes: [
           GoRoute(
             path: '/food',
