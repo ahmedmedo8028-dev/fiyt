@@ -17,6 +17,7 @@ import 'features/steps/ui/steps_page.dart';
 import 'features/workout/ui/active_workout_page.dart';
 import 'features/workout/ui/exercise_picker_page.dart';
 import 'features/workout/ui/plan_day_page.dart';
+import 'features/workout/ui/hybrid_athlete_page.dart';
 import 'features/workout/ui/split_picker_page.dart';
 import 'features/workout/ui/week_builder_page.dart';
 import 'features/workout/ui/workout_page.dart';
@@ -58,6 +59,7 @@ final _router = GoRouter(
             builder: (_, __) => const WorkoutPage(),
             routes: [
               _route('splits', const SplitPickerPage()),
+              _route('hybrid', const HybridAthletePage()),
               GoRoute(
                 path: 'week',
                 builder: (_, s) => WeekBuilderPage(splitId: s.uri.queryParameters['split']),

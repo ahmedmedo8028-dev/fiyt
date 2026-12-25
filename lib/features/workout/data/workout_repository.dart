@@ -16,10 +16,35 @@ class WorkoutRepository {
 
   // ------------------------------------------------------------ splits
 
-  Future<List<WorkoutSplit>> splits() => (_db.select(_db.workoutSplits)
-        ..where((s) => s.deletedAt.isNull())
-        ..orderBy([(s) => OrderingTerm.asc(s.name)]))
-      .get();
+  /// The order splits are listed in; anything else (the Hybrid Athlete presets) follows.
+  static const splitOrder = [
+    'Push / Pull / Legs',
+    'Upper / Lower',
+    'Anterior / Posterior',
+    'Body Part',
+    'Full Body',
+    'Arnold',
+  ];
+
+  static bool isHybridAthlete(WorkoutSplit s) => s.name.startsWith('Hybrid Athlete');
+
+  /// Every preset split in display order. The old "Hybrid" preset was replaced by the
+  /// hybrid week builder, so it is never listed (it may still exist in older databases).
+  Future<List<WorkoutSplit>> splits() async {
+    final all = await (_db.select(_db.workoutSplits)
+          ..where((s) => s.deletedAt.isNull() & s.name.equals('Hybrid').not()))
+        .get();
+    int rank(WorkoutSplit s) {
+      final i = splitOrder.indexWhere(s.name.startsWith);
+      return i == -1 ? splitOrder.length : i;
+    }
+
+    all.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      return r != 0 ? r : a.name.compareTo(b.name);
+    });
+    return all;
+  }
 
   Future<List<SplitDay>> splitDays(String splitId) => (_db.select(_db.splitDays)
         ..where((d) => d.splitId.equals(splitId) & d.deletedAt.isNull())

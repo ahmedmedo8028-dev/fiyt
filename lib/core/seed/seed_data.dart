@@ -498,15 +498,6 @@ const seedSplits = <SeedSplit>[
     SeedSplitDay('09c55ce9-74be-57e1-a704-b0057777c076', 6, 'Rest', true, []),
     SeedSplitDay('2166cb51-5c62-5160-aa36-b4072bcdb982', 7, 'Rest', true, []),
   ]),
-  SeedSplit('97cd94c4-1997-5475-85ea-766b3a893b5e', 'Hybrid', 5, 5, 'Upper/Lower followed by Push/Pull/Legs', [
-    SeedSplitDay('a526bb61-bbac-541a-b02e-4581356bc3c4', 1, 'Upper', false, ['0dba7c33-7af1-5772-8155-d74bc384963c', '90e67acd-04ba-582a-bcfc-90c147f3cdea', '9b1d00f5-384a-5166-8a2e-62ada798c6c9', '9c9f9640-a155-5f35-b59d-1bf3224d10d7', 'd13a635c-6be5-5648-a326-456196987e14']),
-    SeedSplitDay('2976f808-8233-5f32-b3e4-32c92660c699', 2, 'Lower', false, ['6be23b5f-1b0d-5e1d-b72a-e7c443be4477', '117055c9-c6ef-5ac0-83c9-8dbf8e66efe9', 'f580a132-a92a-5d9a-bbf5-820308ce76c8']),
-    SeedSplitDay('68d049f1-9bbd-5fdc-983c-1a48e4bb2863', 3, 'Push', false, ['0dba7c33-7af1-5772-8155-d74bc384963c', '9b1d00f5-384a-5166-8a2e-62ada798c6c9', 'd13a635c-6be5-5648-a326-456196987e14']),
-    SeedSplitDay('0a0dc27b-58d2-5fc6-b1ff-3b6c3efa14ab', 4, 'Pull', false, ['90e67acd-04ba-582a-bcfc-90c147f3cdea', '9c9f9640-a155-5f35-b59d-1bf3224d10d7', '4dd0ce60-1baa-52e4-aedb-54cc3c4496a5']),
-    SeedSplitDay('f54717c3-4c1e-57cb-ac53-5dbf4db80edd', 5, 'Legs', false, ['6be23b5f-1b0d-5e1d-b72a-e7c443be4477', '117055c9-c6ef-5ac0-83c9-8dbf8e66efe9', 'f580a132-a92a-5d9a-bbf5-820308ce76c8']),
-    SeedSplitDay('c0747eaf-df73-5ef0-bf6e-e7d1c8eddf11', 6, 'Rest', true, []),
-    SeedSplitDay('ecc4924c-47b9-5bdf-ab81-5ce86dcb6eca', 7, 'Rest', true, []),
-  ]),
   SeedSplit('b360fc56-e3a5-5db3-98e9-5ce3fed46b30', 'Hybrid Athlete (Strength + Endurance)', 5, 6, 'Lifting for strength and muscle, plus running, swimming and Hyrox or CrossFit conditioning in the same week', [
     SeedSplitDay('9cd17a00-27da-558d-b745-e8d756e77002', 1, 'Lower Strength', false, ['6be23b5f-1b0d-5e1d-b72a-e7c443be4477', '117055c9-c6ef-5ac0-83c9-8dbf8e66efe9', 'f580a132-a92a-5d9a-bbf5-820308ce76c8']),
     SeedSplitDay('7f8335e5-5b5d-5ca4-b8df-f1e87a5a7630', 2, 'Intervals / Tempo Run', false, []),

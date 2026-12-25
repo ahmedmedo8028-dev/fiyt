@@ -219,8 +219,6 @@ SPLITS = [
  ("Anterior / Posterior", 4, 4, "Front-of-body days alternate with back-of-body days",
    [D('Anterior',['Chest','Shoulders','Biceps','Abs']), D('Posterior',['Back','Triceps','Legs','Core']), R,
     D('Anterior',['Chest','Shoulders','Biceps','Abs']), D('Posterior',['Back','Triceps','Legs','Core']), R, R]),
- ("Hybrid", 5, 5, "Upper/Lower followed by Push/Pull/Legs",
-   [D('Upper',UP), D('Lower',LOW), D('Push',PUSH), D('Pull',PULL), D('Legs',LOW), R, R]),
  ("Hybrid Athlete (Strength + Endurance)", 5, 6,
   "Lifting for strength and muscle, plus running, swimming and Hyrox or CrossFit conditioning in the same week",
    [D('Lower Strength',LOW), D('Intervals / Tempo Run',[]), D('Upper Strength',UP),

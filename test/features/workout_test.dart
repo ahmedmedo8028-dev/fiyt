@@ -338,4 +338,18 @@ void main() {
       expect(await repo.searchExercises('', muscleGroupId: id), isNotEmpty, reason: group);
     }
   });
+
+  test('splits are listed in the chosen order, without the old Hybrid preset', () async {
+    final names = [for (final s in await repo.splits()) s.name];
+    expect(names.take(6).toList(), [
+      'Push / Pull / Legs (PPL)',
+      'Upper / Lower',
+      'Anterior / Posterior',
+      'Body Part ("Bro") Split',
+      'Full Body',
+      'Arnold Split',
+    ]);
+    expect(names.skip(6).every((n) => n.startsWith('Hybrid Athlete')), isTrue);
+    expect(names, isNot(contains('Hybrid')));
+  });
 }

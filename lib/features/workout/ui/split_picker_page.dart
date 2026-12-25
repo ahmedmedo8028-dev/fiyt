@@ -6,6 +6,7 @@ import '../../../core/db/database.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../data/workout_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_providers.dart';
 
@@ -17,7 +18,7 @@ class SplitPickerPage extends ConsumerWidget {
       ? '${s.daysPerWeekMin} days per week'
       : '${s.daysPerWeekMin}–${s.daysPerWeekMax} days per week';
 
-  Future<void> _choose(BuildContext context, WidgetRef ref, WorkoutSplit split) async {
+  static Future<void> choose(BuildContext context, WidgetRef ref, WorkoutSplit split) async {
     final use = await showModalBottomSheet<_Use>(
       context: context,
       isScrollControlled: true,
@@ -71,50 +72,85 @@ class SplitPickerPage extends ConsumerWidget {
         child: splits.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Could not load splits: $e')),
-          data: (list) => ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text('Pick a starting point. You can choose which weekday gets which part '
-                  'of the split, and edit every day afterwards.',
-                  style: muted),
-              const SizedBox(height: 12),
-              AppCard(
-                onTap: () => context.push('/workout/week'),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Build a hybrid week', style: text.titleSmall),
-                      Text('Mix days from different splits',
-                          style: text.bodySmall?.copyWith(color: AppColors.accentText)),
-                      Text('For example two Anterior / Posterior days, an Upper day, '
-                          'a Lower day and a Full Body day.',
-                          style: muted),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right, color: AppColors.accentText),
-                ]),
-              ),
-              const SizedBox(height: 8),
-              for (final s in list) ...[
-                AppCard(
-                  onTap: () => _choose(context, ref, s),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(s.name, style: text.titleSmall),
-                        Text(daysText(s), style: text.bodySmall?.copyWith(color: AppColors.accentText)),
-                        if (s.description != null) Text(s.description!, style: muted),
-                      ]),
-                    ),
-                    const Icon(Icons.chevron_right, color: AppColors.accentText),
-                  ]),
-                ),
-                const SizedBox(height: 8),
-              ],
-            ],
-          ),
+          data: (all) => _body(context, ref, all, text, muted),
         ),
       ),
+    );
+  }
+
+  Widget _body(BuildContext context, WidgetRef ref, List<WorkoutSplit> all, TextTheme text,
+      TextStyle? muted) {
+    final list = [for (final s in all) if (!WorkoutRepository.isHybridAthlete(s)) s];
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('Pick a starting point. You can choose which weekday gets which part '
+            'of the split, and edit every day afterwards.',
+            style: muted),
+        const SizedBox(height: 12),
+        for (final s in list) ...[
+          AppCard(
+            onTap: () => choose(context, ref, s),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.name, style: text.titleSmall),
+                  Text(daysText(s), style: text.bodySmall?.copyWith(color: AppColors.accentText)),
+                  if (s.description != null) Text(s.description!, style: muted),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.accentText),
+            ]),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 8),
+        // Hybrid Athlete: its own page and look
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => context.push('/workout/hybrid'),
+          child: Ink(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                  colors: [AppColors.prussian, Color(0xFF123A57)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(children: [
+              const Icon(Icons.bolt, size: 32, color: AppColors.warning),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Hybrid Athlete', style: text.titleMedium),
+                  Text('Lifting plus running, swimming, Hyrox, CrossFit, calisthenics '
+                      'or combat sports in the same week.',
+                      style: text.bodySmall?.copyWith(color: AppColors.text)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppCard(
+          onTap: () => context.push('/workout/week'),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Build a hybrid week', style: text.titleSmall),
+                Text('Mix days from different splits',
+                    style: text.bodySmall?.copyWith(color: AppColors.accentText)),
+                Text('For example two Anterior / Posterior days, an Upper day, '
+                    'a Lower day and a Full Body day.',
+                    style: muted),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.accentText),
+          ]),
+        ),
+      ],
     );
   }
 }

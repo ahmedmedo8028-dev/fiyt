@@ -157,7 +157,9 @@ class _WeekBuilderPageState extends ConsumerState<WeekBuilderPage> {
                     Expanded(
                         child: Text('$_trainingDays training '
                             '${_trainingDays == 1 ? 'day' : 'days'} per week', style: muted)),
+                    const SizedBox(width: 12),
                     FilledButton(
+                      style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
                       onPressed: _trainingDays == 0 || _saving ? null : _apply,
                       child: const Text('Apply week'),
                     ),
