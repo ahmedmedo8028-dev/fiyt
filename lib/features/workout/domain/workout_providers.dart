@@ -22,10 +22,22 @@ final muscleGroupsProvider = FutureProvider.autoDispose<List<MuscleGroup>>(
 final sessionProvider = StreamProvider.autoDispose.family<SessionView?, String>(
     (ref, sessionId) => ref.watch(workoutRepositoryProvider).watchSession(sessionId));
 
-typedef ExerciseQuery = ({String query, String? groupId});
+typedef ExerciseQuery = ({String query, String? groupId, bool shrugs});
 
 final exerciseSearchProvider =
     FutureProvider.autoDispose.family<List<ExerciseListItem>, ExerciseQuery>(
         (ref, q) => ref
             .watch(workoutRepositoryProvider)
-            .searchExercises(q.query, muscleGroupId: q.groupId));
+            .searchExercises(q.query, muscleGroupId: q.groupId, shrugsOnly: q.shrugs));
+
+final previousSetsProvider = FutureProvider.autoDispose
+    .family<List<PreviousSet>, ({String exerciseId, String sessionId})>((ref, q) => ref
+        .watch(workoutRepositoryProvider)
+        .previousSets(q.exerciseId, excludeSessionId: q.sessionId));
+
+/// Every split's training days, for choosing what you train on each weekday.
+final trainingDaysBySplitProvider = FutureProvider.autoDispose<Map<WorkoutSplit, List<SplitDay>>>(
+    (ref) => ref.watch(workoutRepositoryProvider).trainingDaysBySplit());
+
+final currentWeekChoicesProvider = FutureProvider.autoDispose<Map<int, String?>>(
+    (ref) => ref.watch(workoutRepositoryProvider).currentWeekChoices());

@@ -37,48 +37,25 @@ class PlanDayPage extends ConsumerWidget {
   }
 
   Future<void> _editTarget(BuildContext context, WidgetRef ref, DayExercise x) async {
-    final sets = TextEditingController(text: '${x.targetSets ?? 3}');
-    final min = TextEditingController(text: '${x.repMin ?? 8}');
-    final max = TextEditingController(text: '${x.repMax ?? 12}');
-    Widget field(String label, TextEditingController c) => Expanded(
-          child: TextField(
-            controller: c,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: label),
-          ),
-        );
-    final ok = await showDialog<bool>(
+    final result = await showDialog<_TargetResult>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: Text(x.name),
-        content: Row(children: [
-          field('Sets', sets),
-          const SizedBox(width: 8),
-          field('Min reps', min),
-          const SizedBox(width: 8),
-          field('Max reps', max),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (_) => _TargetDialog(exercise: x),
     );
-    final s = int.tryParse(sets.text), lo = int.tryParse(min.text), hi = int.tryParse(max.text);
-    sets.dispose();
-    min.dispose();
-    max.dispose();
-    if (ok != true || !context.mounted) return;
-    if (s == null || lo == null || hi == null || s < 1 || lo < 1 || hi < lo) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Enter sets and reps. Max reps must be at least min reps.')));
-      return;
+    if (result == null || !context.mounted) return;
+    try {
+      await ref.read(workoutRepositoryProvider).updateTarget(
+            x.id,
+            sets: result.sets,
+            repMin: result.repMin,
+            repMax: result.repMax,
+            toFailure: result.toFailure,
+            setTargets: result.setTargets,
+          );
+    } on ArgumentError catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${e.message}')));
+      }
     }
-    await ref.read(workoutRepositoryProvider).updateTarget(x.id, sets: s, repMin: lo, repMax: hi);
   }
 
   @override
@@ -152,6 +129,23 @@ class PlanDayPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
+                  if (!day.isRest && day.muscleGroupIds.isEmpty) ...[
+                    const SizedBox(height: 4),
+                    AppCard(
+                      onTap: () => context.go('/cardio'),
+                      child: Row(children: [
+                        const Icon(Icons.directions_run, color: AppColors.accentText),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Text(
+                                'Endurance, Hyrox or sport day. Log the session in the '
+                                'Cardio tab, and add strength work here if you want it.',
+                                style: muted)),
+                        const Icon(Icons.chevron_right, color: AppColors.accentText),
+                      ]),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   const SizedBox(height: 8),
                   FilledButton.icon(
                     onPressed: () => context.push(
@@ -162,6 +156,182 @@ class PlanDayPage extends ConsumerWidget {
                 ],
               ),
       ),
+    );
+  }
+}
+
+class _TargetResult {
+  const _TargetResult({
+    required this.sets,
+    required this.repMin,
+    required this.repMax,
+    required this.toFailure,
+    required this.setTargets,
+  });
+
+  final int sets, repMin;
+  final int? repMax;
+  final bool toFailure;
+  final List<String>? setTargets;
+}
+
+/// Sets and reps for one exercise: a rep range (max can be Failure), or a different
+/// rep target for every set (12 / 10 / 8 / F ...).
+class _TargetDialog extends StatefulWidget {
+  const _TargetDialog({required this.exercise});
+
+  final DayExercise exercise;
+
+  @override
+  State<_TargetDialog> createState() => _TargetDialogState();
+}
+
+class _TargetDialogState extends State<_TargetDialog> {
+  late final TextEditingController _sets;
+  late final TextEditingController _min;
+  late final TextEditingController _max;
+  final _perSetControllers = <TextEditingController>[];
+  late bool _failure;
+  late bool _perSet;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final x = widget.exercise;
+    _sets = TextEditingController(text: '${x.targetSets ?? 3}');
+    _min = TextEditingController(text: '${x.repMin ?? 8}');
+    _max = TextEditingController(text: '${x.repMax ?? 12}');
+    _failure = x.toFailure;
+    _perSet = x.setTargets.isNotEmpty;
+    _syncPerSet(initial: x.setTargets);
+  }
+
+  @override
+  void dispose() {
+    _sets.dispose();
+    _min.dispose();
+    _max.dispose();
+    for (final c in _perSetControllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  int get _setCount => (int.tryParse(_sets.text) ?? 0).clamp(0, 20).toInt();
+
+  /// Keeps one field per set; new fields start from the min reps.
+  void _syncPerSet({List<String> initial = const []}) {
+    final n = _setCount;
+    while (_perSetControllers.length > n) {
+      _perSetControllers.removeLast().dispose();
+    }
+    while (_perSetControllers.length < n) {
+      final i = _perSetControllers.length;
+      _perSetControllers.add(TextEditingController(
+          text: i < initial.length ? initial[i] : (_min.text.isEmpty ? '10' : _min.text)));
+    }
+  }
+
+  void _save() {
+    final sets = int.tryParse(_sets.text);
+    if (sets == null || sets < 1 || sets > 20) {
+      setState(() => _error = 'Enter 1 to 20 sets.');
+      return;
+    }
+    if (_perSet) {
+      final targets = [for (final c in _perSetControllers) c.text];
+      if (targets.any((t) => normalizeSetTarget(t) == null)) {
+        setState(() => _error = 'Each set needs a number of reps, or F for failure.');
+        return;
+      }
+      Navigator.pop(
+          context,
+          _TargetResult(
+              sets: sets,
+              repMin: 1,
+              repMax: null,
+              toFailure: false,
+              setTargets: [for (final t in targets) normalizeSetTarget(t)!]));
+      return;
+    }
+    final lo = int.tryParse(_min.text);
+    final hi = int.tryParse(_max.text);
+    if (lo == null || lo < 1 || (!_failure && (hi == null || hi < lo))) {
+      setState(() => _error = 'Max reps must be at least min reps, or switch on Failure.');
+      return;
+    }
+    Navigator.pop(
+        context,
+        _TargetResult(
+            sets: sets, repMin: lo, repMax: _failure ? null : hi, toFailure: _failure, setTargets: null));
+  }
+
+  Widget _field(String label, TextEditingController c, {bool enabled = true, ValueChanged<String>? onChanged}) =>
+      TextField(
+        controller: c,
+        enabled: enabled,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(labelText: label),
+        onChanged: onChanged,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted);
+    return AlertDialog(
+      title: Text(widget.exercise.name),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: 120,
+            child: _field('Sets', _sets, onChanged: (_) => setState(() => _syncPerSet())),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Different reps for each set'),
+            subtitle: Text('So you can compare every set with last week', style: muted),
+            value: _perSet,
+            onChanged: (v) => setState(() {
+              _perSet = v;
+              _syncPerSet();
+            }),
+          ),
+          if (_perSet) ...[
+            for (var i = 0; i < _perSetControllers.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  controller: _perSetControllers[i],
+                  decoration: InputDecoration(labelText: 'Set ${i + 1} reps (number or F)'),
+                ),
+              ),
+          ] else ...[
+            Row(children: [
+              Expanded(child: _field('Min reps', _min)),
+              const SizedBox(width: 8),
+              Expanded(child: _field('Max reps', _max, enabled: !_failure)),
+            ]),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Max reps: Failure (F)'),
+              value: _failure,
+              onChanged: (v) => setState(() => _failure = v),
+            ),
+          ],
+          if (_error != null)
+            Text(_error!, style: muted?.copyWith(color: AppColors.warning)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+          onPressed: _save,
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

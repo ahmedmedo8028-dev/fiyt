@@ -166,13 +166,8 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
   final _weight = TextEditingController();
   final _reps = TextEditingController();
   bool _warmup = false;
-  String? _lastTime; // "Last time: 60 kg × 8"
-
-  @override
-  void initState() {
-    super.initState();
-    _prefill();
-  }
+  bool _failure = false;
+  bool _prefilled = false;
 
   @override
   void dispose() {
@@ -183,21 +178,25 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
 
   static String _num(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
-  /// Start from the previous workout's top set so you only change what moved.
-  Future<void> _prefill() async {
-    final last = await ref
-        .read(workoutRepositoryProvider)
-        .lastSet(widget.exercise.exerciseId, excludeSessionId: widget.sessionId);
-    if (!mounted || last == null) return;
-    setState(() {
-      final w = last.weightKg;
-      _lastTime = 'Last time: ${w == null ? 'BW' : '${_num(w)} kg'} × ${last.reps ?? 0}';
-      if (_weight.text.isEmpty && w != null) _weight.text = _num(w);
-      if (_reps.text.isEmpty && last.reps != null) _reps.text = '${last.reps}';
-    });
+  static String _prevText(PreviousSet p) {
+    final w = p.weightKg;
+    final reps = '${p.reps ?? 0}${p.toFailure ? 'F' : ''}';
+    return w == null || w == 0 ? reps : '${_num(w)}×$reps';
   }
 
-  Future<void> _addSet() async {
+  /// Fills kg and reps from what you did in the same set number last time
+  /// (or your last set when this workout has more sets than last time).
+  void _prefillFrom(List<PreviousSet> prev, int workingSetIndex) {
+    if (prev.isEmpty) return;
+    final p = workingSetIndex < prev.length ? prev[workingSetIndex] : prev.last;
+    final w = p.weightKg;
+    _weight.text = w == null ? '' : _num(w);
+    _reps.text = p.reps == null ? '' : '${p.reps}';
+  }
+
+  int get _workingLogged => widget.exercise.sets.where((s) => !s.isWarmup).length;
+
+  Future<void> _addSet(List<PreviousSet> prev) async {
     final reps = int.tryParse(_reps.text.trim());
     final weight = double.tryParse(_weight.text.trim());
     if (reps == null || reps <= 0) {
@@ -205,18 +204,34 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
           .showSnackBar(const SnackBar(content: Text('Enter the number of reps.')));
       return;
     }
+    final index = _workingLogged + (_warmup ? 0 : 1);
     final pr = await ref.read(workoutRepositoryProvider).addSet(
           widget.exercise.id,
           reps: reps,
           weightKg: weight,
           isWarmup: _warmup,
+          toFailure: _failure && !_warmup,
         );
     if (!mounted) return;
     if (pr) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('New personal record!')));
     }
-    if (!_warmup) widget.onSetLogged();
+    if (!_warmup) {
+      _prefillFrom(prev, index);
+      setState(() => _failure = false);
+      widget.onSetLogged();
+    }
+  }
+
+  /// "+2 vs last time" for a logged working set.
+  String? _delta(LoggedSet s, List<PreviousSet> prev, int workingIndex) {
+    if (s.isWarmup || workingIndex >= prev.length) return null;
+    final was = prev[workingIndex].reps, now = s.reps;
+    if (was == null || now == null) return null;
+    final d = now - was;
+    if (d == 0) return 'same as last time';
+    return '${d > 0 ? '+' : '−'}${d.abs()} vs last time';
   }
 
   @override
@@ -224,27 +239,58 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     final text = Theme.of(context).textTheme;
     final muted = text.bodySmall?.copyWith(color: AppColors.muted);
     final x = widget.exercise;
+    final key = (exerciseId: x.exerciseId, sessionId: widget.sessionId);
+    final prev = ref
+        .watch(previousSetsProvider(key))
+        .maybeWhen(data: (d) => d, orElse: () => const <PreviousSet>[]);
+    if (!_prefilled && prev.isNotEmpty) {
+      _prefilled = true;
+      _prefillFrom(prev, _workingLogged);
+    }
+    final nextNo = _workingLogged + 1;
+    final target = x.planned?.targetForSet(nextNo);
+
+    var working = 0;
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(x.name, style: text.titleSmall),
-        if (_lastTime != null) Text(_lastTime!, style: muted),
+        if (x.planned != null && x.planned!.target.isNotEmpty)
+          Text('Plan: ${x.planned!.target}', style: muted),
+        if (prev.isNotEmpty)
+          Text('Last time: ${prev.map(_prevText).join(' · ')}', style: muted),
         const SizedBox(height: 8),
         for (final s in x.sets)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(children: [
-              SizedBox(width: 56, child: Text(s.isWarmup ? 'Warm-up' : 'Set ${s.setNo}', style: muted)),
-              Expanded(child: Text(s.text)),
-              if (s.isPr) const Icon(Icons.emoji_events_outlined, size: 18, color: AppColors.warning),
-              IconButton(
-                tooltip: 'Remove set',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => ref.read(workoutRepositoryProvider).removeSet(s.id),
-              ),
-            ]),
-          ),
+          Builder(builder: (_) {
+            final delta = _delta(s, prev, s.isWarmup ? 0 : working);
+            if (!s.isWarmup) working++;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(children: [
+                SizedBox(width: 56, child: Text(s.isWarmup ? 'Warm-up' : 'Set ${s.setNo}', style: muted)),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(s.text),
+                    if (delta != null) Text(delta, style: muted),
+                  ]),
+                ),
+                if (s.isPr) const Icon(Icons.emoji_events_outlined, size: 18, color: AppColors.warning),
+                IconButton(
+                  tooltip: 'Remove set',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => ref.read(workoutRepositoryProvider).removeSet(s.id),
+                ),
+              ]),
+            );
+          }),
         const SizedBox(height: 8),
+        Text(
+            _warmup
+                ? 'Warm-up set'
+                : 'Set $nextNo${target == null ? '' : ' · target $target'}'
+                    '${nextNo <= prev.length ? ' · last time ${_prevText(prev[nextNo - 1])}' : ''}',
+            style: muted),
+        const SizedBox(height: 6),
         Row(children: [
           Expanded(child: _field(_weight, 'kg')),
           const SizedBox(width: 8),
@@ -252,18 +298,22 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
           const SizedBox(width: 8),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(72, 52)),
-            onPressed: _addSet,
+            onPressed: () => _addSet(prev),
             child: const Text('Add'),
           ),
         ]),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilterChip(
+        Wrap(spacing: 8, children: [
+          FilterChip(
             label: const Text('Warm-up set'),
             selected: _warmup,
             onSelected: (v) => setState(() => _warmup = v),
           ),
-        ),
+          FilterChip(
+            label: const Text('To failure (F)'),
+            selected: _failure,
+            onSelected: (v) => setState(() => _failure = v),
+          ),
+        ]),
       ]),
     );
   }

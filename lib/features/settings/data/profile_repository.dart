@@ -30,6 +30,18 @@ class ProfileRepository {
       .watch()
       .map((rows) => rows.isEmpty ? null : (rows.first.data['calories'] as num).round());
 
+  /// Newest daily steps goal effective on [day], live (null when none was set).
+  Stream<int?> watchStepsGoal(DateTime day) => _db
+      .customSelect(
+        'SELECT steps FROM targets WHERE user_id = ?1 AND deleted_at IS NULL '
+        'AND steps IS NOT NULL AND effective_from <= ?2 '
+        'ORDER BY effective_from DESC, updated_at DESC LIMIT 1',
+        variables: [Variable.withString(_userId), Variable.withString(isoDay(day))],
+        readsFrom: {_db.targets},
+      )
+      .watch()
+      .map((rows) => rows.isEmpty ? null : (rows.first.data['steps'] as num).round());
+
   Future<Profile?> getProfile() => (_db.select(_db.profiles)
         ..where((p) => p.userId.equals(_userId) & p.deletedAt.isNull()))
       .getSingleOrNull();

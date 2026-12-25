@@ -18,12 +18,16 @@ class SplitPickerPage extends ConsumerWidget {
       : '${s.daysPerWeekMin}–${s.daysPerWeekMax} days per week';
 
   Future<void> _choose(BuildContext context, WidgetRef ref, WorkoutSplit split) async {
-    final use = await showModalBottomSheet<bool>(
+    final use = await showModalBottomSheet<_Use>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _SplitPreview(split: split),
     );
-    if (use != true || !context.mounted) return;
+    if (use == null || !context.mounted) return;
+    if (use == _Use.chooseDays) {
+      context.push('/workout/week?split=${split.id}');
+      return;
+    }
 
     final repo = ref.read(workoutRepositoryProvider);
     final hasPlan = await repo.watchWeek().first != null;
@@ -70,8 +74,27 @@ class SplitPickerPage extends ConsumerWidget {
           data: (list) => ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text('Pick a starting point. You can edit every day afterwards.', style: muted),
+              Text('Pick a starting point. You can choose which weekday gets which part '
+                  'of the split, and edit every day afterwards.',
+                  style: muted),
               const SizedBox(height: 12),
+              AppCard(
+                onTap: () => context.push('/workout/week'),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Build a hybrid week', style: text.titleSmall),
+                      Text('Mix days from different splits',
+                          style: text.bodySmall?.copyWith(color: AppColors.accentText)),
+                      Text('For example two Anterior / Posterior days, an Upper day, '
+                          'a Lower day and a Full Body day.',
+                          style: muted),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right, color: AppColors.accentText),
+                ]),
+              ),
+              const SizedBox(height: 8),
               for (final s in list) ...[
                 AppCard(
                   onTap: () => _choose(context, ref, s),
@@ -95,6 +118,8 @@ class SplitPickerPage extends ConsumerWidget {
     );
   }
 }
+
+enum _Use { chooseDays, asLaidOut }
 
 class _SplitPreview extends ConsumerWidget {
   const _SplitPreview({required this.split});
@@ -135,8 +160,13 @@ class _SplitPreview extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Use this split'),
+          onPressed: () => Navigator.pop(context, _Use.chooseDays),
+          child: const Text('Choose my training days'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context, _Use.asLaidOut),
+          child: const Text('Use as laid out above'),
         ),
       ]),
     );

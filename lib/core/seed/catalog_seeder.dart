@@ -16,7 +16,7 @@ class CatalogSeeder {
   final AppDatabase _db;
 
   /// Bump when seed_data.dart gains rows; the new rows are added on next start.
-  static const marker = 'seed:catalog:2';
+  static const marker = 'seed:catalog:3';
 
   Future<void> seedIfNeeded() async {
     final done = await (_db.select(_db.syncState)

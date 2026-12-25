@@ -169,6 +169,8 @@ class _OnboardingAboutYouPageState extends State<OnboardingAboutYouPage> {
                   Text('Set up your profile',
                       style: text.bodySmall?.copyWith(color: AppColors.muted)),
                   Text('About you', style: text.headlineSmall),
+                  const SizedBox(height: 12),
+                  const _TermsExplainer(),
                   const SizedBox(height: 16),
                   Row(children: [
                     Expanded(child: _numField('Height (cm)', _height)),
@@ -297,6 +299,44 @@ class _ResultCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Three short lines on what BMI, BMR and TDEE mean, at the top of the first screen.
+class _TermsExplainer extends StatelessWidget {
+  const _TermsExplainer();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = text.bodySmall?.copyWith(color: AppColors.muted);
+    Widget line(String term, String meaning) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text.rich(TextSpan(children: [
+            TextSpan(
+                text: '$term  ',
+                style: text.bodySmall?.copyWith(
+                    color: AppColors.accentText, fontWeight: FontWeight.w600)),
+            TextSpan(text: meaning, style: muted),
+          ])),
+        );
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('What these numbers mean', style: text.titleSmall),
+        line('BMI', 'Body Mass Index. Your weight compared with your height. '
+            'A rough guide, it does not tell muscle from fat.'),
+        line('BMR', 'Basal Metabolic Rate. The calories your body burns at complete rest, '
+            'just to stay alive.'),
+        line('TDEE', 'Total Daily Energy Expenditure. BMR plus everything you do in a day '
+            '(walking, training). Eat about this to keep your weight, less to lose, more to gain.'),
+      ]),
     );
   }
 }

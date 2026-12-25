@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../core/db/database.dart';
@@ -38,11 +40,48 @@ class WorkoutRepository {
     return row?.id;
   }
 
-  /// Makes [splitId] the weekly plan. The 7 plan days are reused and updated in place
-  /// (never duplicated), and the exercises of the old plan are cleared.
+  /// Makes [splitId] the weekly plan exactly as the preset lays it out.
   Future<void> applySplit(String splitId) async {
     final template = await splitDays(splitId);
     if (template.isEmpty) throw ArgumentError('Unknown workout split.');
+    await applyWeek({for (final t in template) t.dayIndex: t.id});
+  }
+
+  /// Every training day of every split, grouped for the "choose your days" screens.
+  Future<Map<WorkoutSplit, List<SplitDay>>> trainingDaysBySplit() async {
+    final out = <WorkoutSplit, List<SplitDay>>{};
+    for (final sp in await splits()) {
+      final days = (await splitDays(sp.id)).where((d) => !d.isRest).toList();
+      if (days.isNotEmpty) out[sp] = days;
+    }
+    return out;
+  }
+
+  /// Builds the weekly plan from a choice per weekday: [week] maps weekday
+  /// (1 = Monday ... 7 = Sunday) to a split day id, or to null for rest. This is how
+  /// one split is laid onto the days you train, and how a hybrid week mixes several
+  /// splits (for example two Anterior/Posterior days, an Upper day and a Lower day).
+  ///
+  /// The 7 plan days are reused and updated in place (never duplicated). A day that
+  /// keeps the same split day keeps its exercises; a changed day is cleared.
+  Future<void> applyWeek(Map<int, String?> week) async {
+    if (week.keys.any((w) => w < 1 || w > 7)) throw ArgumentError('Weekday must be 1 to 7.');
+    final ids = {for (final id in week.values) if (id != null) id};
+    final chosen = <String, SplitDay>{};
+    if (ids.isNotEmpty) {
+      final rows = await (_db.select(_db.splitDays)
+            ..where((d) => d.id.isIn(ids) & d.deletedAt.isNull()))
+          .get();
+      chosen.addAll({for (final r in rows) r.id: r});
+      if (chosen.length != ids.length) throw ArgumentError('Unknown split day.');
+    }
+    if (chosen.values.every((d) => d.isRest)) {
+      throw ArgumentError('Pick at least one training day.');
+    }
+    // One split for the whole week = that preset; a mix = a custom (hybrid) week.
+    final splitIds = {for (final d in chosen.values) d.splitId};
+    final planSplitId = splitIds.length == 1 ? splitIds.first : null;
+
     final now = nowUtc();
     await _db.transaction(() async {
       final activeId = await _activePlanId();
@@ -52,14 +91,14 @@ class WorkoutRepository {
               id: planId,
               userId: _userId,
               startDate: isoDay(DateTime.now()),
-              splitId: Value(splitId),
+              splitId: Value(planSplitId),
               updatedAt: Value(now),
               dirty: const Value(true),
             ));
       } else {
         await (_db.update(_db.userPlans)..where((p) => p.id.equals(planId))).write(
             UserPlansCompanion(
-                splitId: Value(splitId), updatedAt: Value(now), dirty: const Value(true)));
+                splitId: Value(planSplitId), updatedAt: Value(now), dirty: const Value(true)));
       }
 
       final existing = await (_db.select(_db.planDays)
@@ -67,26 +106,34 @@ class WorkoutRepository {
           .get();
       final byWeekday = {for (final d in existing) d.weekday: d};
 
-      for (final t in template) {
-        final current = byWeekday[t.dayIndex];
+      for (var weekday = 1; weekday <= 7; weekday++) {
+        final t = week[weekday] == null ? null : chosen[week[weekday]];
+        final label = t?.label ?? 'Rest';
+        final isRest = t == null || t.isRest;
+        final groups = t?.muscleGroupIds ?? '[]';
+        final current = byWeekday[weekday];
         if (current == null) {
           await _db.into(_db.planDays).insert(PlanDaysCompanion.insert(
                 id: newId(),
                 userId: _userId,
                 planId: planId,
-                weekday: t.dayIndex,
-                label: t.label,
-                isRest: Value(t.isRest),
-                muscleGroupIds: Value(t.muscleGroupIds),
+                weekday: weekday,
+                label: label,
+                isRest: Value(isRest),
+                muscleGroupIds: Value(groups),
                 updatedAt: Value(now),
                 dirty: const Value(true),
               ));
         } else {
+          final same = current.label == label &&
+              current.isRest == isRest &&
+              current.muscleGroupIds == groups;
+          if (same) continue;
           await (_db.update(_db.planDays)..where((d) => d.id.equals(current.id))).write(
               PlanDaysCompanion(
-            label: Value(t.label),
-            isRest: Value(t.isRest),
-            muscleGroupIds: Value(t.muscleGroupIds),
+            label: Value(label),
+            isRest: Value(isRest),
+            muscleGroupIds: Value(groups),
             updatedAt: Value(now),
             dirty: const Value(true),
           ));
@@ -95,6 +142,27 @@ class WorkoutRepository {
       }
     });
     onChanged?.call();
+  }
+
+  /// The split day each weekday of the current plan was built from, for editing the week.
+  /// Matches by label and muscle groups; weekdays that match nothing map to null.
+  Future<Map<int, String?>> currentWeekChoices() async {
+    final planId = await _activePlanId();
+    if (planId == null) return const {};
+    final days = await (_db.select(_db.planDays)
+          ..where((d) => d.planId.equals(planId) & d.deletedAt.isNull()))
+        .get();
+    final all = await (_db.select(_db.splitDays)..where((d) => d.deletedAt.isNull())).get();
+    return {
+      for (final d in days)
+        d.weekday: d.isRest
+            ? null
+            : all
+                .where((t) =>
+                    !t.isRest && t.label == d.label && t.muscleGroupIds == d.muscleGroupIds)
+                .firstOrNull
+                ?.id,
+    };
   }
 
   Future<void> _clearDayExercises(String planDayId, DateTime now) =>
@@ -159,7 +227,8 @@ ORDER BY d.weekday''',
 
   Selectable<QueryRow> _dayExerciseRows(String planDayId) => _db.customSelect(
         '''
-SELECT x.id, x.exercise_id, e.name, e.equipment, x.target_sets, x.rep_min, x.rep_max
+SELECT x.id, x.exercise_id, e.name, e.equipment, x.target_sets, x.rep_min, x.rep_max,
+  x.to_failure, x.set_targets
 FROM plan_day_exercises x JOIN exercises e ON e.id = x.exercise_id
 WHERE x.plan_day_id = ?1 AND x.deleted_at IS NULL
 ORDER BY x.position, x.created_at''',
@@ -177,6 +246,8 @@ ORDER BY x.position, x.created_at''',
             targetSets: (r.data['target_sets'] as num?)?.round(),
             repMin: (r.data['rep_min'] as num?)?.round(),
             repMax: (r.data['rep_max'] as num?)?.round(),
+            toFailure: r.data['to_failure'] == 1,
+            setTargets: decodeStrings(r.data['set_targets']),
           ),
       ];
 
@@ -214,15 +285,44 @@ ORDER BY x.position, x.created_at''',
     return true;
   }
 
-  Future<void> updateTarget(String id, {required int sets, required int repMin, required int repMax}) async {
-    if (sets < 1 || repMin < 1 || repMax < repMin) {
-      throw ArgumentError('Sets and reps must be valid (max reps at least min reps).');
+  /// Sets, and either a rep range (max reps can be "failure") or one rep target per set
+  /// (for example 12 / 10 / 8 / F), so you can compare each set with last week.
+  Future<void> updateTarget(
+    String id, {
+    required int sets,
+    required int repMin,
+    int? repMax,
+    bool toFailure = false,
+    List<String>? setTargets,
+  }) async {
+    if (sets < 1 || sets > 20) throw ArgumentError('Sets must be between 1 and 20.');
+    final perSet = <String>[];
+    if (setTargets != null && setTargets.isNotEmpty) {
+      if (setTargets.length != sets) {
+        throw ArgumentError('Give a rep target for every set.');
+      }
+      for (final raw in setTargets) {
+        final t = normalizeSetTarget(raw);
+        if (t == null) throw ArgumentError('Reps must be a number or F for failure.');
+        perSet.add(t);
+      }
+    } else {
+      if (repMin < 1) throw ArgumentError('Min reps must be at least 1.');
+      if (!toFailure && (repMax == null || repMax < repMin)) {
+        throw ArgumentError('Max reps must be at least min reps (or choose failure).');
+      }
     }
+    final lo = perSet.isEmpty
+        ? repMin
+        : perSet.map(int.tryParse).whereType<int>().fold<int?>(
+            null, (m, v) => m == null || v < m ? v : m);
     await (_db.update(_db.planDayExercises)..where((x) => x.id.equals(id))).write(
         PlanDayExercisesCompanion(
       targetSets: Value(sets),
-      repMin: Value(repMin),
-      repMax: Value(repMax),
+      repMin: Value(lo),
+      repMax: Value(perSet.isNotEmpty || toFailure ? null : repMax),
+      toFailure: Value(perSet.isEmpty && toFailure),
+      setTargets: Value(perSet.isEmpty ? null : jsonEncode(perSet)),
       updatedAt: Value(nowUtc()),
       dirty: const Value(true),
     ));
@@ -240,7 +340,8 @@ ORDER BY x.position, x.created_at''',
   // ------------------------------------------------------------ exercise catalog
 
   /// Global and own exercises. Every word of [query] must be in the name.
-  Future<List<ExerciseListItem>> searchExercises(String query, {String? muscleGroupId}) async {
+  Future<List<ExerciseListItem>> searchExercises(String query,
+      {String? muscleGroupId, bool shrugsOnly = false}) async {
     final tokens = query
         .toLowerCase()
         .split(RegExp(r'\s+'))
@@ -256,6 +357,7 @@ ORDER BY x.position, x.created_at''',
           "WHERE m.exercise_id = e.id AND m.role = 'primary' AND m.deleted_at IS NULL "
           'AND h.muscle_group_id = ?${vars.length})');
     }
+    if (shrugsOnly) where.write(" AND LOWER(e.name) LIKE '%shrug%'");
     for (final t in tokens) {
       vars.add(Variable.withString('%$t%'));
       where.write(' AND e.name LIKE ?${vars.length}');
@@ -361,16 +463,21 @@ ORDER BY e.name''',
           .customSelect(
             '''
 SELECT ws.name AS session_name, se.id AS se_id, se.exercise_id, e.name,
-  s.id AS set_id, s.set_no, s.reps, s.weight_kg, s.is_warmup, s.is_pr
+  s.id AS set_id, s.set_no, s.reps, s.weight_kg, s.is_warmup, s.is_pr, s.to_failure AS set_failure,
+  px.id AS plan_x_id, px.target_sets, px.rep_min, px.rep_max,
+  px.to_failure AS plan_failure, px.set_targets
 FROM workout_sessions ws
 LEFT JOIN session_exercises se ON se.session_id = ws.id AND se.deleted_at IS NULL
 LEFT JOIN exercises e ON e.id = se.exercise_id
+LEFT JOIN plan_day_exercises px ON px.plan_day_id = ws.plan_day_id
+  AND px.exercise_id = se.exercise_id AND px.deleted_at IS NULL
 LEFT JOIN sets s ON s.session_exercise_id = se.id AND s.deleted_at IS NULL
 WHERE ws.id = ?1 AND ws.deleted_at IS NULL
 ORDER BY se.position, s.set_no''',
             variables: [Variable.withString(sessionId)],
             readsFrom: {
-              _db.workoutSessions, _db.sessionExercises, _db.exercises, _db.workoutSets
+              _db.workoutSessions, _db.sessionExercises, _db.exercises, _db.workoutSets,
+              _db.planDayExercises
             },
           )
           .watch()
@@ -380,6 +487,7 @@ ORDER BY se.position, s.set_no''',
         final names = <String, String>{};
         final exIds = <String, String>{};
         final sets = <String, List<LoggedSet>>{};
+        final planned = <String, DayExercise>{};
         for (final r in rows) {
           final seId = r.data['se_id'] as String?;
           if (seId == null) continue;
@@ -388,6 +496,20 @@ ORDER BY se.position, s.set_no''',
             names[seId] = r.data['name'] as String;
             exIds[seId] = r.data['exercise_id'] as String;
             sets[seId] = [];
+            final px = r.data['plan_x_id'] as String?;
+            if (px != null) {
+              planned[seId] = DayExercise(
+                id: px,
+                exerciseId: r.data['exercise_id'] as String,
+                name: r.data['name'] as String,
+                equipment: null,
+                targetSets: (r.data['target_sets'] as num?)?.round(),
+                repMin: (r.data['rep_min'] as num?)?.round(),
+                repMax: (r.data['rep_max'] as num?)?.round(),
+                toFailure: r.data['plan_failure'] == 1,
+                setTargets: decodeStrings(r.data['set_targets']),
+              );
+            }
           }
           final setId = r.data['set_id'] as String?;
           if (setId != null) {
@@ -398,6 +520,7 @@ ORDER BY se.position, s.set_no''',
               weightKg: (r.data['weight_kg'] as num?)?.toDouble(),
               isWarmup: r.data['is_warmup'] == 1,
               isPr: r.data['is_pr'] == 1,
+              toFailure: r.data['set_failure'] == 1,
             ));
           }
         }
@@ -407,7 +530,11 @@ ORDER BY se.position, s.set_no''',
           exercises: [
             for (final id in order)
               SessionExerciseView(
-                  id: id, exerciseId: exIds[id]!, name: names[id]!, sets: sets[id]!),
+                  id: id,
+                  exerciseId: exIds[id]!,
+                  name: names[id]!,
+                  sets: sets[id]!,
+                  planned: planned[id]),
           ],
         );
       });
@@ -439,6 +566,49 @@ LIMIT 1''',
     );
   }
 
+  /// The working sets of your most recent other workout with this exercise, in order,
+  /// so each set can be compared with what you did last time (set 1 vs set 1 ...).
+  Future<List<PreviousSet>> previousSets(String exerciseId, {String? excludeSessionId}) async {
+    final last = await _db.customSelect(
+      '''
+SELECT ws.id
+FROM workout_sessions ws
+JOIN session_exercises se ON se.session_id = ws.id AND se.deleted_at IS NULL
+JOIN sets s ON s.session_exercise_id = se.id AND s.deleted_at IS NULL AND s.is_warmup = 0
+WHERE ws.user_id = ?1 AND se.exercise_id = ?2 AND ws.deleted_at IS NULL AND ws.id <> ?3
+ORDER BY ws.performed_on DESC, ws.updated_at DESC
+LIMIT 1''',
+      variables: [
+        Variable.withString(_userId),
+        Variable.withString(exerciseId),
+        Variable.withString(excludeSessionId ?? ''),
+      ],
+      readsFrom: {_db.workoutSessions, _db.sessionExercises, _db.workoutSets},
+    ).get();
+    if (last.isEmpty) return const [];
+    final rows = await _db.customSelect(
+      '''
+SELECT s.reps, s.weight_kg, s.to_failure
+FROM sets s JOIN session_exercises se ON se.id = s.session_exercise_id
+WHERE se.session_id = ?1 AND se.exercise_id = ?2 AND se.deleted_at IS NULL
+  AND s.deleted_at IS NULL AND s.is_warmup = 0
+ORDER BY s.set_no''',
+      variables: [
+        Variable.withString(last.first.data['id'] as String),
+        Variable.withString(exerciseId),
+      ],
+      readsFrom: {_db.workoutSets, _db.sessionExercises},
+    ).get();
+    return [
+      for (final r in rows)
+        PreviousSet(
+          reps: (r.data['reps'] as num?)?.round(),
+          weightKg: (r.data['weight_kg'] as num?)?.toDouble(),
+          toFailure: r.data['to_failure'] == 1,
+        ),
+    ];
+  }
+
   /// Logs one set. A working set heavier than every earlier working set of the same
   /// exercise is flagged as a personal record (the very first time is not a PR).
   Future<bool> addSet(
@@ -446,6 +616,7 @@ LIMIT 1''',
     required int reps,
     double? weightKg,
     bool isWarmup = false,
+    bool toFailure = false,
   }) async {
     if (reps < 0 || (weightKg != null && weightKg < 0)) {
       throw ArgumentError('Reps and weight cannot be negative.');
@@ -483,6 +654,7 @@ WHERE s.user_id = ?1 AND x.exercise_id = ?2 AND s.is_warmup = 0 AND s.deleted_at
           weightKg: Value(weightKg),
           isWarmup: Value(isWarmup),
           isPr: Value(isPr),
+          toFailure: Value(toFailure),
           updatedAt: Value(nowUtc()),
           dirty: const Value(true),
         ));

@@ -15,6 +15,80 @@ void _snack(BuildContext context, String message) =>
 
 DateTime _previousDay(DateTime d) => DateTime(d.year, d.month, d.day - 1);
 
+/// Pick how much water to add: a quick amount or your own.
+Future<void> _addWater(BuildContext context, WidgetRef ref, DateTime day) async {
+  final ml = await showModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => const _WaterSheet(),
+  );
+  if (ml == null || !context.mounted) return;
+  await ref.read(waterRepositoryProvider).add(ml, day: day);
+}
+
+class _WaterSheet extends StatefulWidget {
+  const _WaterSheet();
+
+  @override
+  State<_WaterSheet> createState() => _WaterSheetState();
+}
+
+class _WaterSheetState extends State<_WaterSheet> {
+  static const _quick = [250, 500, 750, 1000, 1500, 2000];
+  final _custom = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  static String _label(int ml) => ml < 1000 ? '$ml ml' : '${ml / 1000} L'.replaceAll('.0 L', ' L');
+
+  void _addCustom() {
+    final litres = double.tryParse(_custom.text.trim().replaceAll(',', '.'));
+    if (litres == null || litres <= 0 || litres > 10) {
+      setState(() => _error = 'Enter litres between 0.1 and 10, for example 0.5');
+      return;
+    }
+    Navigator.pop(context, (litres * 1000).round());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Add water', style: text.titleLarge),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final ml in _quick)
+            ActionChip(label: Text(_label(ml)), onPressed: () => Navigator.pop(context, ml)),
+        ]),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _custom,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'Other amount (litres)', errorText: _error),
+              onSubmitted: (_) => _addCustom(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(72, 52)),
+            onPressed: _addCustom,
+            child: const Text('Add'),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
 class FoodDiaryPage extends ConsumerWidget {
   const FoodDiaryPage({super.key});
 
@@ -111,9 +185,8 @@ class FoodDiaryPage extends ConsumerWidget {
                     child: Text('Water  ${(waterMl / 1000).toStringAsFixed(1)} L'),
                   ),
                   OutlinedButton(
-                    onPressed: () =>
-                        ref.read(waterRepositoryProvider).add(250, day: day),
-                    child: const Text('+250 ml'),
+                    onPressed: () => _addWater(context, ref, day),
+                    child: const Text('Add water'),
                   ),
                 ]),
               ]),

@@ -107,8 +107,12 @@ class WorkoutPage extends ConsumerWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Workout', style: text.headlineSmall),
-            Text(plan.splitName ?? 'Custom plan', style: muted),
+            Text(plan.splitName ?? 'Hybrid / custom week', style: muted),
           ]),
+        ),
+        TextButton(
+          onPressed: () => context.push('/workout/week'),
+          child: const Text('Edit week'),
         ),
         TextButton(
           onPressed: () => context.push('/workout/splits'),

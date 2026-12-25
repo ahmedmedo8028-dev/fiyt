@@ -21,6 +21,7 @@ class ExercisePickerPage extends ConsumerStatefulWidget {
 class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
   String _query = '';
   String? _groupId; // null = All
+  bool _shrugs = false; // the Shrugs filter
   final _added = <String>{};
 
   Future<void> _add(String exerciseId, String name) async {
@@ -40,11 +41,17 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
     final text = Theme.of(context).textTheme;
     final muted = text.bodySmall?.copyWith(color: AppColors.muted);
     final groups = ref.watch(muscleGroupsProvider).maybeWhen(data: (g) => g, orElse: () => const <MuscleGroup>[]);
+    // Abs, Core and Forearms are offered on every day (push, pull ... any day).
+    const always = {'Abs', 'Core', 'Forearms'};
     final offered = [
       for (final g in groups)
-        if (widget.groupIds.isEmpty || widget.groupIds.contains(g.id)) g,
+        if (widget.groupIds.isEmpty ||
+            widget.groupIds.contains(g.id) ||
+            always.contains(g.name))
+          g,
     ];
-    final results = ref.watch(exerciseSearchProvider((query: _query, groupId: _groupId)));
+    final results = ref.watch(
+        exerciseSearchProvider((query: _query, groupId: _shrugs ? null : _groupId, shrugs: _shrugs)));
 
     return Scaffold(
       appBar: AppBar(
@@ -77,8 +84,11 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: const Text('All'),
-                    selected: _groupId == null,
-                    onSelected: (_) => setState(() => _groupId = null),
+                    selected: _groupId == null && !_shrugs,
+                    onSelected: (_) => setState(() {
+                      _groupId = null;
+                      _shrugs = false;
+                    }),
                   ),
                 ),
                 for (final g in offered)
@@ -86,10 +96,24 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
                       label: Text(g.name),
-                      selected: _groupId == g.id,
-                      onSelected: (_) => setState(() => _groupId = g.id),
+                      selected: _groupId == g.id && !_shrugs,
+                      onSelected: (_) => setState(() {
+                        _groupId = g.id;
+                        _shrugs = false;
+                      }),
                     ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: const Text('Shrugs'),
+                    selected: _shrugs,
+                    onSelected: (_) => setState(() {
+                      _shrugs = true;
+                      _groupId = null;
+                    }),
+                  ),
+                ),
               ],
             ),
           ),

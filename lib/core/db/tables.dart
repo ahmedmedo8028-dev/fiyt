@@ -124,6 +124,12 @@ class PlanDayExercises extends Table with UuidKey, Sync {
   IntColumn get targetSets => integer().nullable()();
   IntColumn get repMin => integer().nullable()();
   IntColumn get repMax => integer().nullable()();
+
+  /// True when the top of the rep range is "to failure" (rep_max is then null).
+  BoolColumn get toFailure => boolean().withDefault(const Constant(false))();
+
+  /// Optional rep target for every set, JSON array of strings, e.g. ["12","10","F"].
+  TextColumn get setTargets => text().nullable()();
 }
 
 // ---- workout logging
@@ -154,6 +160,9 @@ class WorkoutSets extends Table with UuidKey, Sync {
   RealColumn get rpe => real().nullable()();
   BoolColumn get isWarmup => boolean().withDefault(const Constant(false))();
   BoolColumn get isPr => boolean().withDefault(const Constant(false))();
+
+  /// The set was taken to failure (reps is what you managed).
+  BoolColumn get toFailure => boolean().withDefault(const Constant(false))();
 }
 
 class CardioLogs extends Table with UuidKey, Sync {

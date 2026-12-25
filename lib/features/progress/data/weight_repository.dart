@@ -40,4 +40,14 @@ class WeightRepository {
     }
     onChanged?.call();
   }
+
+  /// Soft-deletes the weigh-in of [day] (for a typo you want to remove).
+  Future<void> delete(DateTime day) async {
+    final now = nowUtc();
+    await (_db.update(_db.weightLogs)
+          ..where((w) => w.userId.equals(_userId) & w.loggedOn.equals(isoDay(day))))
+        .write(WeightLogsCompanion(
+            deletedAt: Value(now), updatedAt: Value(now), dirty: const Value(true)));
+    onChanged?.call();
+  }
 }

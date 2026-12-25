@@ -180,7 +180,8 @@ ARABIC = {
 assert set(ARABIC) == {f[0] for f in FOODS}, set(ARABIC) ^ {f[0] for f in FOODS}
 
 # ---------------------------------------------------------------- muscles
-SPORTS = ["Bodybuilding", "Powerlifting", "Calisthenics", "CrossFit"]
+SPORTS = ["Bodybuilding", "Powerlifting", "Calisthenics", "CrossFit",
+          "Hyrox", "Endurance", "Kickboxing", "MMA", "Jiu-Jitsu"]
 GROUPS = ["Chest","Back","Shoulders","Biceps","Triceps","Forearms","Legs","Abs","Core"]
 HEADS = [
  ("Chest","Upper Chest"),("Chest","Mid Chest"),("Chest","Lower Chest"),
@@ -220,6 +221,16 @@ SPLITS = [
     D('Anterior',['Chest','Shoulders','Biceps','Abs']), D('Posterior',['Back','Triceps','Legs','Core']), R, R]),
  ("Hybrid", 5, 5, "Upper/Lower followed by Push/Pull/Legs",
    [D('Upper',UP), D('Lower',LOW), D('Push',PUSH), D('Pull',PULL), D('Legs',LOW), R, R]),
+ ("Hybrid Athlete (Strength + Endurance)", 5, 6,
+  "Lifting for strength and muscle, plus running, swimming and Hyrox or CrossFit conditioning in the same week",
+   [D('Lower Strength',LOW), D('Intervals / Tempo Run',[]), D('Upper Strength',UP),
+    D('Zone 2 Run / Swim',[]), D('Hyrox / CrossFit Conditioning',['Legs','Back','Core','Forearms']),
+    D('Long Run / Long Ride',[]), R]),
+ ("Hybrid Athlete (Strength + Combat)", 5, 6,
+  "Lifting and calisthenics with kickboxing, MMA and jiu-jitsu sessions in the same week",
+   [D('Lower Strength',LOW), D('Kickboxing / MMA Skills',[]), D('Upper Strength',UP),
+    D('Jiu-Jitsu / Grappling',[]), D('Calisthenics + Conditioning',['Back','Chest','Shoulders','Triceps','Abs','Core']),
+    D('Sparring or Long Cardio',[]), R]),
 ]
 
 # ---------------------------------------------------------------- exercises
@@ -302,6 +313,61 @@ ex('Plank',C,'Bodyweight',['Core/Transverse Abdominis'],['Abs/Upper Abs'])
 ex('Russian Twist',C,'Bodyweight',['Core/Obliques'])
 ex('Pallof Press',B,'Cable',['Core/Obliques','Core/Transverse Abdominis'])
 ex('Bird Dog',C,'Bodyweight',['Core/Spinal Erectors'])
+
+# shrugs (own filter in the app)
+ex('Dumbbell Shrug',B,'Dumbbell',['Back/Upper Back'],['Forearms/Flexors'])
+ex('Smith Machine Shrug',B,'Machine',['Back/Upper Back'])
+ex('Cable Shrug',B,'Cable',['Back/Upper Back'])
+ex('Trap Bar Shrug',B,'Barbell',['Back/Upper Back'],['Forearms/Flexors'])
+# more abs / core / forearms
+ex('Ab Wheel Rollout',C,'Bodyweight',['Abs/Upper Abs','Core/Transverse Abdominis'])
+ex('Dead Hang',C,'Bodyweight',['Forearms/Flexors'],['Back/Lats'])
+ex('Dead Bug',C,'Bodyweight',['Core/Transverse Abdominis'])
+ex('Side Plank',C,'Bodyweight',['Core/Obliques'])
+# calisthenics skills
+CF, H, EN, KB, MM, BJ = "CrossFit", "Hyrox", "Endurance", "Kickboxing", "MMA", "Jiu-Jitsu"
+ex('Muscle-up',C,'Bodyweight',['Back/Lats'],['Triceps/Long Head','Chest/Lower Chest'])
+ex('Pistol Squat',C,'Bodyweight',['Legs/Quads','Legs/Glutes'],['Core/Transverse Abdominis'])
+ex('Handstand Push-up',C,'Bodyweight',['Shoulders/Front Delt'],['Triceps/Lateral Head'])
+ex('Pike Push-up',C,'Bodyweight',['Shoulders/Front Delt'],['Triceps/Lateral Head'])
+ex('Archer Push-up',C,'Bodyweight',['Chest/Mid Chest'],['Triceps/Lateral Head'])
+ex('Inverted Row',C,'Bodyweight',['Back/Mid Back'],['Biceps/Short Head'])
+ex('L-sit',C,'Bodyweight',['Abs/Lower Abs'],['Triceps/Lateral Head'])
+ex('Dragon Flag',C,'Bodyweight',['Abs/Lower Abs','Abs/Upper Abs'])
+ex('Nordic Hamstring Curl',C,'Bodyweight',['Legs/Hamstrings'])
+ex('Bodyweight Squat',C,'Bodyweight',['Legs/Quads'],['Legs/Glutes'])
+# CrossFit
+ex('Thruster',CF,'Barbell',['Legs/Quads','Shoulders/Front Delt'],['Legs/Glutes','Triceps/Lateral Head'])
+ex('Kettlebell Swing',CF,'Kettlebell',['Legs/Glutes','Legs/Hamstrings'],['Back/Lower Back'])
+ex('Box Jump',CF,'Bodyweight',['Legs/Quads','Legs/Glutes'],['Legs/Calves'])
+ex('Power Clean',CF,'Barbell',['Legs/Glutes','Back/Upper Back'],['Legs/Quads','Legs/Hamstrings'])
+ex('Toes-to-Bar',CF,'Bodyweight',['Abs/Lower Abs'],['Forearms/Flexors','Back/Lats'])
+ex('Burpee',CF,'Bodyweight',['Chest/Mid Chest','Legs/Quads'],['Shoulders/Front Delt'])
+ex('Dumbbell Snatch',CF,'Dumbbell',['Shoulders/Front Delt','Legs/Glutes'],['Back/Upper Back'])
+# Hyrox stations
+ex('Sled Push',H,'Sled',['Legs/Quads','Legs/Glutes'],['Legs/Calves'])
+ex('Sled Pull',H,'Sled',['Back/Mid Back','Legs/Glutes'],['Biceps/Short Head'])
+ex('Burpee Broad Jump',H,'Bodyweight',['Legs/Quads','Legs/Glutes'],['Chest/Mid Chest'])
+ex('Sandbag Lunges',H,'Sandbag',['Legs/Quads','Legs/Glutes'])
+ex('Wall Ball',H,'Medicine Ball',['Legs/Quads','Shoulders/Front Delt'],['Legs/Glutes'])
+ex('SkiErg',H,'Machine',['Back/Lats'],['Triceps/Long Head','Core/Obliques'])
+# endurance support work
+ex('Step-up',EN,'Dumbbell',['Legs/Quads','Legs/Glutes'])
+ex('Single-leg Romanian Deadlift',EN,'Dumbbell',['Legs/Hamstrings','Legs/Glutes'],['Core/Spinal Erectors'])
+ex('Single-leg Calf Raise',EN,'Bodyweight',['Legs/Calves'])
+# combat sports (log each round or drill as a set)
+ex('Heavy Bag Rounds',KB,'Heavy Bag',['Shoulders/Front Delt','Core/Obliques'])
+ex('Pad Work Rounds',KB,'Pads',['Shoulders/Front Delt','Core/Obliques'])
+ex('Shadow Boxing Rounds',KB,'Bodyweight',['Shoulders/Front Delt'],['Legs/Calves'])
+ex('Kickboxing Sparring Rounds',KB,'Partner',['Core/Obliques'],['Legs/Quads'])
+ex('Takedown Drill',MM,'Partner',['Legs/Quads','Legs/Glutes'],['Back/Lower Back'])
+ex('Sprawl',MM,'Bodyweight',['Legs/Quads','Core/Transverse Abdominis'])
+ex('Ground and Pound Bag Rounds',MM,'Heavy Bag',['Shoulders/Front Delt','Triceps/Lateral Head'])
+ex('MMA Sparring Rounds',MM,'Partner',['Core/Obliques'],['Legs/Quads'])
+ex('Hip Escape (Shrimp)',BJ,'Bodyweight',['Core/Obliques','Legs/Glutes'])
+ex('Guard Pass Drill',BJ,'Partner',['Legs/Quads','Core/Transverse Abdominis'])
+ex('Bridge and Roll',BJ,'Bodyweight',['Legs/Glutes','Core/Spinal Erectors'])
+ex('Jiu-Jitsu Rolling Rounds',BJ,'Partner',['Core/Obliques'],['Forearms/Flexors'])
 
 # ---------------------------------------------------------------- Dart output
 out = []

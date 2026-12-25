@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:fitness_app/core/db/database.dart';
 import 'package:fitness_app/core/seed/catalog_seeder.dart';
 import 'package:fitness_app/features/workout/data/workout_repository.dart';
+import 'package:fitness_app/features/workout/domain/workout_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -179,5 +180,161 @@ void main() {
     final row = await db.select(db.workoutSessions).getSingle();
     expect(row.durationMin, 52);
     expect(row.dirty, isTrue);
+  });
+
+  // ------------------------------------------------------------ choose days / hybrid week
+
+  Future<String> dayOf(String splitStartsWith, String label) async =>
+      (await repo.splitDays(await splitId(splitStartsWith))).firstWhere((d) => d.label == label).id;
+
+  test('a split can be laid on the weekdays you choose', () async {
+    final sid = await splitId('Upper');
+    final days = await repo.splitDays(sid);
+    final upper = days.firstWhere((d) => d.label == 'Upper').id;
+    final lower = days.firstWhere((d) => d.label == 'Lower').id;
+
+    await repo.applyWeek({2: upper, 4: lower, 6: upper, 7: lower});
+    final week = (await repo.watchWeek().first)!;
+    expect(week.splitName, 'Upper / Lower'); // all days from one split
+    expect(week.dayFor(1)!.isRest, isTrue);
+    expect([for (final d in week.days) d.isRest ? '-' : d.label], ['-', 'Upper', '-', 'Lower', '-', 'Upper', 'Lower']);
+    expect(await db.select(db.planDays).get(), hasLength(7));
+  });
+
+  test('a hybrid week mixes days from several splits', () async {
+    final ant = await dayOf('Anterior', 'Anterior');
+    final post = await dayOf('Anterior', 'Posterior');
+    final upper = await dayOf('Upper', 'Upper');
+    final lower = await dayOf('Upper', 'Lower');
+    final full = await dayOf('Full Body', 'Full Body');
+
+    await repo.applyWeek({1: ant, 2: post, 3: upper, 4: lower, 5: full});
+    final week = (await repo.watchWeek().first)!;
+    expect(week.splitName, isNull); // a custom / hybrid week
+    expect([for (final d in week.days) d.label], ['Anterior', 'Posterior', 'Upper', 'Lower', 'Full Body', 'Rest', 'Rest']);
+    expect(week.days.where((d) => !d.isRest), hasLength(5));
+
+    // the same split day can be used twice (two Anterior days)
+    await repo.applyWeek({1: ant, 2: post, 3: ant, 4: post, 5: full});
+    expect((await repo.watchWeek().first)!.dayFor(3)!.label, 'Anterior');
+    final choices = await repo.currentWeekChoices();
+    expect(choices[1], ant);
+    expect(choices[5], full);
+    expect(choices[6], isNull);
+  });
+
+  test('re-applying keeps exercises on unchanged days and clears changed days', () async {
+    final upper = await dayOf('Upper', 'Upper');
+    final lower = await dayOf('Upper', 'Lower');
+    await repo.applyWeek({1: upper, 2: lower});
+    final week = (await repo.watchWeek().first)!;
+    await repo.addExerciseToDay(week.dayFor(1)!.id, await exerciseId('Flat Barbell Bench Press'));
+    await repo.addExerciseToDay(week.dayFor(2)!.id, await exerciseId('Back Squat'));
+
+    await repo.applyWeek({1: upper, 2: upper}); // Monday unchanged, Tuesday changed
+    final after = (await repo.watchWeek().first)!;
+    expect(after.dayFor(1)!.id, week.dayFor(1)!.id);
+    expect(after.dayFor(1)!.exerciseCount, 1);
+    expect(after.dayFor(2)!.exerciseCount, 0);
+  });
+
+  test('a week needs a training day, valid weekdays and known split days', () async {
+    expect(() => repo.applyWeek({1: null, 2: null}), throwsArgumentError);
+    expect(() => repo.applyWeek({}), throwsArgumentError);
+    expect(() => repo.applyWeek({8: await dayOf('Upper', 'Upper')}), throwsArgumentError);
+    expect(() => repo.applyWeek({1: 'does-not-exist'}), throwsArgumentError);
+  });
+
+  test('Hybrid Athlete presets mix lifting with endurance and sport days', () async {
+    await repo.applySplit(await splitId('Hybrid Athlete (Strength + Endurance)'));
+    var week = (await repo.watchWeek().first)!;
+    expect(week.dayFor(1)!.label, 'Lower Strength');
+    expect(week.dayFor(2)!.label, 'Intervals / Tempo Run');
+    expect(week.dayFor(2)!.isRest, isFalse);
+    expect(week.dayFor(2)!.muscleGroupIds, isEmpty); // endurance day, logged in Cardio
+    expect(week.dayFor(7)!.isRest, isTrue);
+
+    await repo.applySplit(await splitId('Hybrid Athlete (Strength + Combat)'));
+    week = (await repo.watchWeek().first)!;
+    expect(week.days.map((d) => d.label), contains('Jiu-Jitsu / Grappling'));
+  });
+
+  // ------------------------------------------------------------ failure and per-set reps
+
+  test('max reps can be failure, or every set can have its own rep target', () async {
+    await repo.applyWeek({1: await dayOf('Push', 'Push')});
+    final dayId = (await repo.watchWeek().first)!.dayFor(1)!.id;
+    await repo.addExerciseToDay(dayId, await exerciseId('Cable Fly'));
+    var x = (await repo.watchDayExercises(dayId).first).single;
+
+    await repo.updateTarget(x.id, sets: 3, repMin: 8, toFailure: true);
+    x = (await repo.watchDayExercises(dayId).first).single;
+    expect(x.toFailure, isTrue);
+    expect(x.repMax, isNull);
+    expect(x.target, '3 × 8–F');
+    expect(x.targetForSet(2), '8–F');
+
+    await repo.updateTarget(x.id, sets: 4, repMin: 1, setTargets: ['12', '10', '8', 'failure']);
+    x = (await repo.watchDayExercises(dayId).first).single;
+    expect(x.setTargets, ['12', '10', '8', 'F']);
+    expect(x.target, '4 × 12 / 10 / 8 / F');
+    expect(x.targetForSet(1), '12');
+    expect(x.targetForSet(4), 'F');
+    expect(x.toFailure, isFalse);
+
+    // back to a plain range
+    await repo.updateTarget(x.id, sets: 3, repMin: 8, repMax: 12);
+    x = (await repo.watchDayExercises(dayId).first).single;
+    expect(x.setTargets, isEmpty);
+    expect(x.target, '3 × 8–12');
+
+    expect(() => repo.updateTarget(x.id, sets: 3, repMin: 8), throwsArgumentError); // no max, no failure
+    expect(() => repo.updateTarget(x.id, sets: 3, repMin: 1, setTargets: ['10', '8']), throwsArgumentError);
+    expect(() => repo.updateTarget(x.id, sets: 2, repMin: 1, setTargets: ['10', 'x']), throwsArgumentError);
+    expect(normalizeSetTarget('فشل'), 'F');
+    expect(normalizeSetTarget(' f '), 'F');
+    expect(normalizeSetTarget('0'), isNull);
+  });
+
+  test('sets can be taken to failure and compare with the same set last time', () async {
+    final bench = await exerciseId('Flat Barbell Bench Press');
+    await repo.applyWeek({1: await dayOf('Push', 'Push')});
+    final dayId = (await repo.watchWeek().first)!.dayFor(1)!.id;
+    await repo.addExerciseToDay(dayId, bench);
+    final x = (await repo.watchDayExercises(dayId).first).single;
+    await repo.updateTarget(x.id, sets: 3, repMin: 1, setTargets: ['12', '10', 'F']);
+
+    final week1 = await repo.startSession(day: monday, planDayId: dayId);
+    var se = (await repo.watchSession(week1).first)!.exercises.single;
+    expect(se.planned!.target, '3 × 12 / 10 / F'); // the plan travels with the workout
+    await repo.addSet(se.id, reps: 12, weightKg: 60);
+    await repo.addSet(se.id, reps: 20, weightKg: 20, isWarmup: true);
+    await repo.addSet(se.id, reps: 9, weightKg: 60);
+    await repo.addSet(se.id, reps: 7, weightKg: 60, toFailure: true);
+    se = (await repo.watchSession(week1).first)!.exercises.single;
+    expect(se.sets.last.toFailure, isTrue);
+    expect(se.sets.last.text, '60 kg × 7 (failure)');
+
+    // nothing earlier yet
+    expect(await repo.previousSets(bench, excludeSessionId: week1), isEmpty);
+
+    final week2 = await repo.startSession(day: DateTime(2026, 12, 7), planDayId: dayId);
+    final prev = await repo.previousSets(bench, excludeSessionId: week2);
+    expect(prev.map((p) => p.reps), [12, 9, 7]); // working sets only, warm-up left out
+    expect(prev.map((p) => p.toFailure), [false, false, true]);
+    expect(prev.first.weightKg, 60);
+  });
+
+  test('the Shrugs filter finds only shrug exercises', () async {
+    final names = [for (final e in await repo.searchExercises('', shrugsOnly: true)) e.name];
+    expect(names, containsAll(['Barbell Shrug', 'Dumbbell Shrug', 'Cable Shrug']));
+    expect(names.every((n) => n.toLowerCase().contains('shrug')), isTrue);
+  });
+
+  test('abs, core and forearms exercises exist to be offered on any day', () async {
+    for (final group in ['Abs', 'Core', 'Forearms']) {
+      final id = (await repo.muscleGroups()).firstWhere((g) => g.name == group).id;
+      expect(await repo.searchExercises('', muscleGroupId: id), isNotEmpty, reason: group);
+    }
   });
 }
