@@ -241,7 +241,8 @@ void main() {
   test('a week needs a training day, valid weekdays and known split days', () async {
     expect(() => repo.applyWeek({1: null, 2: null}), throwsArgumentError);
     expect(() => repo.applyWeek({}), throwsArgumentError);
-    expect(() => repo.applyWeek({8: await dayOf('Upper', 'Upper')}), throwsArgumentError);
+    final upper = await dayOf('Upper', 'Upper');
+    expect(() => repo.applyWeek({8: upper}), throwsArgumentError);
     expect(() => repo.applyWeek({1: 'does-not-exist'}), throwsArgumentError);
   });
 

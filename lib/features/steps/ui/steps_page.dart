@@ -8,7 +8,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/charts.dart';
 import '../domain/steps_providers.dart';
-import '../domain/steps_source.dart';
 
 String _thousands(int n) => n.toString().replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
