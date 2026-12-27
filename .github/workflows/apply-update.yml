@@ -1,0 +1,32 @@
+name: Apply update zip
+# Upload a file named update.zip to the repo root (from the iPhone, Add file > Upload files).
+# This workflow unzips it into the repo, deletes the zip, commits, and starts CI.
+on:
+  push:
+    paths: ['update.zip']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip into the repo
+        run: |
+          test -f update.zip || { echo "no update.zip, nothing to do"; exit 0; }
+          unzip -o update.zip -x ".github/*" "__MACOSX/*"
+          rm update.zip
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply update.zip" || echo "nothing to commit"
+          git push
+      - name: Start CI (pushes made by this workflow do not trigger it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref "${{ github.ref_name }}"
