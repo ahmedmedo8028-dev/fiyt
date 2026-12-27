@@ -77,7 +77,7 @@ class HybridAthletePage extends ConsumerWidget {
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: () => context.push('/workout/week'),
-            child: const Text('Build a hybrid week'),
+            child: const Text('Hybrid Split'),
           ),
         ]),
       ),

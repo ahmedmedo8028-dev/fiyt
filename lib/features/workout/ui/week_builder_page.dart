@@ -35,13 +35,9 @@ class _WeekBuilderPageState extends ConsumerState<WeekBuilderPage> {
   Future<void> _load() async {
     final repo = ref.read(workoutRepositoryProvider);
     Map<int, String?> start;
-    final splitId = widget.splitId;
-    if (splitId != null) {
-      final days = await repo.splitDays(splitId);
-      start = {for (final d in days) d.dayIndex: d.isRest ? null : d.id};
-    } else {
-      start = await repo.currentWeekChoices();
-    }
+    // Coming from a split's "Choose my training days" starts blank: you decide every
+    // day. Editing the week (no split given) starts from your current plan.
+    start = widget.splitId != null ? const {} : await repo.currentWeekChoices();
     if (!mounted) return;
     setState(() => _choice = {for (var w = 1; w <= 7; w++) w: start[w]});
   }
@@ -50,13 +46,19 @@ class _WeekBuilderPageState extends ConsumerState<WeekBuilderPage> {
 
   Future<void> _pick(int weekday, Map<WorkoutSplit, List<SplitDay>> catalog) async {
     final current = _choice![weekday];
+    SplitDay? currentDay;
+    for (final days in catalog.values) {
+      for (final d in days) {
+        if (d.id == current) currentDay = d;
+      }
+    }
     final picked = await showModalBottomSheet<_Pick>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _DaySheet(
         title: weekdayNames[weekday - 1],
         catalog: catalog,
-        selectedId: current,
+        selected: currentDay,
         firstSplitId: widget.splitId,
       ),
     );
@@ -180,14 +182,23 @@ class _DaySheet extends StatelessWidget {
   const _DaySheet({
     required this.title,
     required this.catalog,
-    required this.selectedId,
+    required this.selected,
     required this.firstSplitId,
   });
 
   final String title;
   final Map<WorkoutSplit, List<SplitDay>> catalog;
-  final String? selectedId;
+  final SplitDay? selected; // matched by name, so repeated days show one check
   final String? firstSplitId; // the split the user started from is listed first
+
+  /// A split repeats its days (Push, Pull, Legs, Push, Pull, Legs): list each once.
+  static List<SplitDay> _unique(List<SplitDay> days) {
+    final seen = <String>{};
+    return [
+      for (final d in days)
+        if (seen.add('${d.label}|${d.muscleGroupIds}')) d,
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +222,7 @@ class _DaySheet extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Rest day'),
-            trailing: selectedId == null
+            trailing: selected == null
                 ? const Icon(Icons.check, color: AppColors.accentText)
                 : null,
             onTap: () => Navigator.pop(context, const _Pick(null)),
@@ -219,11 +230,14 @@ class _DaySheet extends StatelessWidget {
           for (final sp in splits) ...[
             const Divider(),
             Text(sp.name, style: text.titleSmall?.copyWith(color: AppColors.accentText)),
-            for (final d in catalog[sp]!)
+            for (final d in _unique(catalog[sp]!))
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(d.label),
-                trailing: selectedId == d.id
+                trailing: selected != null &&
+                        selected!.splitId == d.splitId &&
+                        selected!.label == d.label &&
+                        selected!.muscleGroupIds == d.muscleGroupIds
                     ? const Icon(Icons.check, color: AppColors.accentText)
                     : null,
                 onTap: () => Navigator.pop(context, _Pick(d.id)),

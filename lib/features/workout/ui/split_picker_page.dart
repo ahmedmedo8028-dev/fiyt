@@ -105,6 +105,23 @@ class SplitPickerPage extends ConsumerWidget {
           const SizedBox(height: 8),
         ],
         const SizedBox(height: 8),
+        AppCard(
+          onTap: () => context.push('/workout/week'),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Hybrid Split', style: text.titleSmall),
+                Text('Mix days from different splits',
+                    style: text.bodySmall?.copyWith(color: AppColors.accentText)),
+                Text('For example two Anterior / Posterior days, an Upper day, '
+                    'a Lower day and a Full Body day.',
+                    style: muted),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.accentText),
+          ]),
+        ),
+        const SizedBox(height: 8),
         // Hybrid Athlete: its own page and look
         InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -132,23 +149,6 @@ class SplitPickerPage extends ConsumerWidget {
               const Icon(Icons.chevron_right),
             ]),
           ),
-        ),
-        const SizedBox(height: 8),
-        AppCard(
-          onTap: () => context.push('/workout/week'),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Build a hybrid week', style: text.titleSmall),
-                Text('Mix days from different splits',
-                    style: text.bodySmall?.copyWith(color: AppColors.accentText)),
-                Text('For example two Anterior / Posterior days, an Upper day, '
-                    'a Lower day and a Full Body day.',
-                    style: muted),
-              ]),
-            ),
-            const Icon(Icons.chevron_right, color: AppColors.accentText),
-          ]),
         ),
       ],
     );

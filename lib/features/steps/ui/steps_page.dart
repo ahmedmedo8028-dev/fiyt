@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -51,6 +50,53 @@ class StepsPage extends ConsumerWidget {
     }
   }
 
+  /// Change the daily goal. It applies from today; earlier days keep the goal they had.
+  Future<void> _editGoal(BuildContext context, WidgetRef ref, int? current, int average) async {
+    final suggested = average > 0 ? (((average * 1.1) / 500).round() * 500).clamp(1000, 40000).toInt() : null;
+    final c = TextEditingController(text: current == null ? '' : '$current');
+    final value = await showDialog<int>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setState) => AlertDialog(
+          title: const Text('Daily steps goal'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: c,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Steps per day'),
+            ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final g in const [5000, 7500, 10000, 12500, 15000])
+                ActionChip(label: Text(_thousands(g)), onPressed: () => setState(() => c.text = '$g')),
+            ]),
+            if (suggested != null) ...[
+              const SizedBox(height: 12),
+              ActionChip(
+                avatar: const Icon(Icons.auto_graph, size: 18),
+                label: Text('Suggested: ${_thousands(suggested)} (your average + 10%)'),
+                onPressed: () => setState(() => c.text = '$suggested'),
+              ),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => Navigator.pop(d, int.tryParse(c.text)),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    c.dispose();
+    if (value == null || value < 500 || value > 100000 || value == current) return;
+    await ref.read(profileRepositoryProvider).saveTargets(steps: value);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
@@ -83,17 +129,22 @@ class StepsPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  goal == null
-                      ? GestureDetector(
-                          onTap: () => context.push('/settings'),
-                          child: Text('Set a daily goal in Settings',
-                              style: text.bodySmall?.copyWith(color: AppColors.accentText)),
-                        )
-                      : Text(
-                          today >= goal
-                              ? 'Goal of ${_thousands(goal)} reached'
-                              : '${_thousands(goal - today)} to reach ${_thousands(goal)}',
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                          goal == null
+                              ? 'No daily goal set'
+                              : today >= goal
+                                  ? 'Goal of ${_thousands(goal)} reached'
+                                  : '${_thousands(goal - today)} to reach ${_thousands(goal)}',
                           style: muted),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _editGoal(context, ref, goal, w.average),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: Text(goal == null ? 'Set goal' : 'Change goal'),
+                    ),
+                  ]),
                   const SizedBox(height: 12),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final n in const [500, 1000, 2000])
